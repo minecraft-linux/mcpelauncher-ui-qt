@@ -18,6 +18,7 @@ Window {
     property string updateDownloadUrl: ""
     property bool isVersionsInitialized: false
     property string currentGameDataDir: ""
+    property XHelper xhelper: XHelper {}
 
     StackView {
         id: stackView
@@ -97,6 +98,7 @@ Window {
         LoginScreen {
             googleLoginHelper: googleLoginHelperInstance
             versionManager: versionManagerInstance
+            xhelper: window.xhelper
             onFinished: stackView.replace(panelMain)
         }
     }
@@ -128,7 +130,9 @@ Window {
 
     Component {
         id: panelMain
-        MainNavigation {}
+        MainNavigation {
+            xhelper: window.xhelper
+        }
     }
 
     Component {
@@ -309,7 +313,7 @@ Window {
     }
 
     function needsToLogIn() {
-        return googleLoginHelperInstance.account == null && !googleLoginHelperInstance.hasEncryptedCredentials && versionManagerInstance.versions.size === 0
+        return (googleLoginHelperInstance.account == null && !googleLoginHelperInstance.hasEncryptedCredentials && versionManagerInstance.versions.size === 0) && Object.keys(profileVersion.xhelper.loginCache).length === 0
     }
 
     Component.onCompleted: {

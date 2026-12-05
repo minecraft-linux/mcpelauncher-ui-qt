@@ -9,7 +9,7 @@ RowLayout {
     spacing: 0
     property int currentIndex: 0
     property bool useWideLayout: window.width > 720
-    property XHelper xhelper: XHelper {}
+    property XHelper xhelper
 
     Rectangle {
         Layout.fillHeight: true
