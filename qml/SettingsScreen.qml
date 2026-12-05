@@ -5,10 +5,12 @@ import "Components"
 import io.mrarm.mcpelauncher 1.0
 
 ColumnLayout {
+    id: settingsRoot
     property GoogleLoginHelper googleLoginHelper
     property VersionManager versionManager
     property string currentGameDataDir
     property GoogleVersionChannel playVerChannel
+    property XHelper xhelper
     spacing: 0
 
     BaseHeader {
@@ -46,7 +48,9 @@ ColumnLayout {
         Layout.fillWidth: true
 
         CenteredScrollView {
-            content: SettingsGeneralSection {}
+            content: SettingsGeneralSection {
+                xhelper: settingsRoot.xhelper
+            }
         }
         CenteredScrollView {
             content: SettingsStorageSection {}

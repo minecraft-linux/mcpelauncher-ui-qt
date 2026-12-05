@@ -16,6 +16,7 @@ Popup {
     property var backend: profileBackend.model.get(profileBackend.currentIndex).backend
     property bool isXodus: backend && backend.startsWith("gdk/")
     property var xodusContentID: isXodus && backend.substring(4)
+    property XHelper xhelper
     id: popup
     modal: true
     clip: true
@@ -125,7 +126,7 @@ Popup {
                     }
 
                     ColumnLayout {
-                        //visible: profileVersion.xhelper.loginCache.length > 0
+                        visible: Object.keys(profileVersion.xhelper.loginCache).length > 0
                         MText {
                             text: qsTr("Game")
                             font.bold: true
@@ -170,7 +171,7 @@ Popup {
                         }
                         MComboBox {
                             id: profileVersion
-                            property XHelper xhelper: XHelper { }
+                            property XHelper xhelper: popup.xhelper
                             textRole: "name"
                             model: versionsmodel
                             property var versions: versionManager.versions.getAll().sort(function (a, b) {

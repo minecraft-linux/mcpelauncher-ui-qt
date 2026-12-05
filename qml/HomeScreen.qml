@@ -15,6 +15,7 @@ BaseScreen {
     property ProfileManager profileManager
     property GooglePlayApi playApi
     property GoogleVersionChannel playVerChannel
+    property XHelper xhelper
 
     property bool isVersionsInitialized: false
     property var xprogress: null
@@ -381,6 +382,7 @@ BaseScreen {
         versionManager: playScreen.versionManager
         profileManager: playScreen.profileManager
         playVerChannel: playScreen.playVerChannel
+        xhelper: playScreen.xhelper
     }
 
 // Extra Version Code
@@ -493,8 +495,7 @@ BaseScreen {
         }
 
         PlayButton {
-            property XHelper xhelper: XHelper {
-            }
+            property XHelper xhelper: playScreen.xhelper
             property var backend: profileManager.activeProfile && profileManager.activeProfile.backend || ""
             property var isXodus: backend.startsWith("gdk/")
             property var xodusContentID: isXodus && backend.substring(4)

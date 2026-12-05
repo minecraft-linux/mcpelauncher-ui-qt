@@ -9,6 +9,7 @@ ColumnLayout {
     spacing: 10
     id: settingsGeneralColumn
     property int labelFontSize: 10
+    property XHelper xhelper
 
     RowLayout {
         id: googleAcountRow
@@ -138,16 +139,26 @@ ColumnLayout {
         }
     }
 
-    MButton {
-        id: btn
-        Layout.alignment: Qt.AlignRight
-        text: qsTr("Sign in MS")
+    RowLayout {
 
-        property XHelper xhelper: XHelper {
+        MButton {
+            Layout.alignment: Qt.AlignRight
+            text: qsTr("Import Device from Xodus")
 
+            onClicked: {
+                settingsGeneralColumn.xhelper.importDeviceFromXodus()
+            }
         }
-        onClicked: {
-            xhelper.acquireAccount(window)
+
+        MButton {
+            id: btn
+            Layout.alignment: Qt.AlignRight
+            text: qsTr("Add Microsoft Account")
+
+            property XHelper xhelper: settingsGeneralColumn.xhelper
+            onClicked: {
+                xhelper.acquireAccount(window)
+            }
         }
     }
 

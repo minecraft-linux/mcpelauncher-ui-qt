@@ -12,10 +12,6 @@
 
 using namespace XSignInUiQt;
 
-std::string XHelper::getTokenCachePath() {
-    return QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation)).filePath("playapi_token_cache.conf").toStdString();
-}
-
 LibXApi::LibXApi() {
     const char* path = std::getenv("X_API_PATH");
     if (!path) {
@@ -34,6 +30,8 @@ LibXApi::LibXApi() {
     package_dump = (decltype(package_dump))dlsym(handle, "package_dump");
     user_export = (decltype(user_export))dlsym(handle, "user_export");
     user_import = (decltype(user_import))dlsym(handle, "user_import");
+    device_export = (decltype(device_export))dlsym(handle, "device_export");
+    device_import = (decltype(device_import))dlsym(handle, "device_import");
     user_release = (decltype(user_release))dlsym(handle, "user_release");
     device_release = (decltype(device_release))dlsym(handle, "device_release");
     user_webview_submit = (decltype(user_webview_submit))dlsym(handle, "user_webview_submit");
@@ -43,6 +41,7 @@ LibXApi::LibXApi() {
     get_progress_all = (decltype(get_progress_all))dlsym(handle, "get_progress_all");
     run_game = (decltype(run_game))dlsym(handle, "run_game");
     get_game_versions = (decltype(get_game_versions))dlsym(handle, "get_game_versions");
+    device_refresh = (decltype(device_refresh))dlsym(handle, "device_refresh");
 }
 
 LibXApi::~LibXApi() {
@@ -61,7 +60,7 @@ XHelper::XHelper() {
         return;
     }
     runtime = api.initialize();
-    device = api.get_device_key_chain();
+    device = nullptr;
     unlockkey = settings.value("key").toString();
     loadAccount();
 }
@@ -89,6 +88,27 @@ void XHelper::loadAccount() {
     hasEncryptedCredentials = false;
     Encryption enc;
 
+    auto serialized = enc.Decrypt(settings.value("msdevice").toString().toStdString(), unlockkey.toStdString());
+    if (!serialized.empty()) {
+        device = api.device_import(serialized.data());
+    }
+
+    api.device_refresh(runtime, device, false, (uint64_t)this, [](uint64_t context, const void* device){
+        auto d = (XHelper*)context;
+        QMetaObject::invokeMethod(d, [d, device]() {
+            qDebug() << "Device refresh success";
+            if (device != nullptr) {
+                if (d->device != nullptr) {
+                    d->api.device_release(d->device);
+                }
+                d->device = device;
+                d->saveDeviceState();
+            }
+        });
+    }, [](uint64_t context, const char* error){
+        qDebug() << "Device refresh failure:" << QString::fromUtf8(error);
+    });
+
     int entries = settings.beginReadArray("msaccounts");
     for(int entry = 0; entry < entries; entry++) {
         settings.setArrayIndex(entry);
@@ -100,39 +120,13 @@ void XHelper::loadAccount() {
             u->setAccountName(QString::fromStdString(identifier));
             u->user = api.user_import(serialized.data());
             loginCache[QString::fromStdString(identifier)] = u;
-            accountInfoChanged();
-
-            struct Data {
-                XHelper* helper;
-                const void* user;
-                QTimer *timer;
-            };
-
-            auto d = new Data{this, u->user, nullptr};
-            // "1.26.3301.0.657f39f1-dcd0-491b-9bb7-c799d208f75e"
-            api.get_game_versions(runtime, device, "7792d9ce-355a-493c-afbd-768f4a77c3b0", nullptr, (uint64_t)d, [](uint64_t context, const char* version){
-                QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(version));
-                auto ver = doc.object()["Version"].toString();
-                auto cid = doc.object()["ContentId"].toString();
-                qDebug() << "Success: " << cid << "/" << ver;
-                auto d = (Data*)context;
-                QMetaObject::invokeMethod(d->helper, [context, cid, ver]() {
-                    auto d = (Data*)context;
-
-                    auto pkg = new XPackage();
-                    pkg->setVersion(ver);
-                    d->helper->packages[cid] = pkg;
-                    d->helper->packagesChanged();
-                });
-            }, [](uint64_t context, const char* version){
-                qDebug() << "Failure:" << QString::fromUtf8(version);
-            });
         } else {
             hasEncryptedCredentials = true;
         }
     }
     settings.endArray();
 
+    accountInfoChanged();
     loadDeviceState();
     updateDevice();
 }
@@ -141,6 +135,23 @@ void XHelper::loadDeviceState() {
 }
 
 void XHelper::saveDeviceState() {
+    struct Data {
+        XHelper* helper;
+    };
+    auto data = new Data{this};
+    api.device_export(device, data, [](void* ctx, const char* serialized) {
+        auto data = reinterpret_cast<Data*>(ctx);
+        Encryption enc;
+        if(data->helper->unlockkey.isEmpty()) {
+            data->helper->unlockkey = data->helper->settings.value("key", "").toString();
+            if(data->helper->unlockkey.isEmpty()) {
+                data->helper->unlockkey = QString::fromStdString(enc.RandomKey());
+                data->helper->settings.setValue("key", data->helper->unlockkey);
+            }
+        }
+        data->helper->settings.setValue("msdevice", QString::fromStdString(enc.Encrypt(serialized, data->helper->unlockkey.toStdString())));
+        delete data;
+    });
 }
 
 void XHelper::acquireAccount(QWindow *parent) {
@@ -255,6 +266,28 @@ void XHelper::signOut(const QString& accountName) {
         hasEncryptedCredentials = false;
     }
     emit accountInfoChanged();
+}
+
+void XHelper::importDeviceFromXodus() {
+    if (device != nullptr) {
+        api.device_release(device);
+    }
+    device = api.get_device_key_chain();
+    api.device_refresh(runtime, device, false, (uint64_t)this, [](uint64_t context, const void* device){
+        auto d = (XHelper*)context;
+        QMetaObject::invokeMethod(d, [d, device]() {
+            qDebug() << "Device refresh success";
+            if (device != nullptr) {
+                if (d->device != nullptr) {
+                    d->api.device_release(d->device);
+                }
+                d->device = device;
+            }
+            d->saveDeviceState();
+        });
+    }, [](uint64_t context, const char* error){
+        qDebug() << "Device refresh failure:" << QString::fromUtf8(error);
+    });
 }
 
 XProgress *XHelper::downloadPackage(const QString &packageId, const QString &version) {

@@ -122,6 +122,8 @@ struct LibXApi {
     void (*package_dump)(const void* pkg);
     void (*user_export)(const void* user, void*ctx, void (*callback)(void*ctx, const char* serialized));
     void* (*user_import)(const char* serialized);
+    void (*device_export)(const void* device, void*ctx, void (*callback)(void*ctx, const char* serialized));
+    void* (*device_import)(const char* serialized);
     void (*user_release)(void* user);
     void (*device_release)(const void* device);
     void (*user_webview_submit)(const void* context, const char* payload);
@@ -144,6 +146,11 @@ struct LibXApi {
 
     void (*get_game_versions)(const void* runtime, const void* device, const char* content_id, const char* version, uint64_t context,
         void (*success)(uint64_t, const char*),
+        void (*failure)(uint64_t, const char*)
+    );
+
+    void (*device_refresh)(const void* runtime, const void* device, bool force_refresh, uint64_t ucontext,
+        void (*success)(uint64_t, const void*),
         void (*failure)(uint64_t, const char*)
     );
 
@@ -171,8 +178,6 @@ private:
     QString unlockkey;
     QMap<QString, XUser*> loginCache;
     QMap<QString, XPackage*> packages;
-
-    static std::string getTokenCachePath();
 
     void loadDeviceState();
     void saveDeviceState();
@@ -223,6 +228,8 @@ public slots:
     void acquireAccount(QWindow *parent);
 
     void signOut(const QString& accountName);
+
+    void importDeviceFromXodus();
 
     XProgress* downloadPackage(const QString& packageId, const QString& version);
     void runPackage(const QString& packageId, const QString& version, const QString& user);
