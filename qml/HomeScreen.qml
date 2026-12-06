@@ -567,17 +567,17 @@ BaseScreen {
                     return
                 }
                 if (playScreen.activeVersionNeedsDownload) {
-                    playDownloadTask.versionCode = getDownloadVersionCode()
-                    if (playDownloadTask.versionCode === 0)
+                    playDownloader.playDownloadTask.versionCode = getDownloadVersionCode()
+                    if (playDownloader.playDownloadTask.versionCode === 0)
                         return
 
                     progressBar.value = 0
                     const rawname = getRawVersionsName()
                     const partialDownload = !needsFullDownload(rawname)
                     if (partialDownload)
-                        apkExtractionTask.versionName = rawname
+                        playDownloader.apkExtractionTask.versionName = rawname
 
-                    playDownloadTask.start(partialDownload)
+                    playDownloader.playDownloadTask.start(partialDownload)
                 } else {
                     launchGame()
                 }
