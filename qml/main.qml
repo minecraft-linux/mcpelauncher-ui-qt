@@ -313,7 +313,7 @@ Window {
     }
 
     function needsToLogIn() {
-        return (googleLoginHelperInstance.account == null && !googleLoginHelperInstance.hasEncryptedCredentials && versionManagerInstance.versions.size === 0) && Object.keys(profileVersion.xhelper.loginCache).length === 0
+        return (googleLoginHelperInstance.account == null && !googleLoginHelperInstance.hasEncryptedCredentials && versionManagerInstance.versions.size === 0) && Object.keys(window.xhelper.loginCache).length === 0
     }
 
     Component.onCompleted: {
