@@ -29,6 +29,8 @@ BaseScreen {
     property string activeVersionName: getDisplayedVersionName()
     property bool activeVersionNeedsDownload: needsDownload()
     property bool activeVersionSupported: checkSupport()
+    property var backend: profileManager.activeProfile && profileManager.activeProfile.backend || ""
+    property var isXodus: backend.startsWith("gdk/")
 
     headerContent: TabBar {
         background: null
@@ -237,12 +239,19 @@ BaseScreen {
                     property var update: null
 
                     Component.onCompleted: {
+                        updateManager.hasUpdate = false;
+                        if(playScreen.isXodus) {
+                            return;
+                        }
                         updateManager.checkForUpdates();
                     }
 
                     onUpdateFailed: {
                         updateManager.active = false;
                         updateManager.hasUpdate = false;
+                        if(playScreen.isXodus) {
+                            return;
+                        }
                         updateManager.checkForUpdates();
                     }
                     onUpdateAvailable: (mod, version, arch, url , metadata) => {
@@ -279,6 +288,9 @@ BaseScreen {
                     target: profileManager.activeProfile
                     function onChanged() {
                         updateManager.hasUpdate = false;
+                        if(playScreen.isXodus) {
+                            return;
+                        }
                         updateManager.checkForUpdates();
                     }
                 }
@@ -286,6 +298,9 @@ BaseScreen {
                     target: profileManager
                     function onActiveProfileChanged() {
                         updateManager.hasUpdate = false;
+                        if(playScreen.isXodus) {
+                            return;
+                        }
                         updateManager.checkForUpdates();
                     }
                 }

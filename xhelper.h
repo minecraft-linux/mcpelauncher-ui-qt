@@ -182,8 +182,6 @@ private:
     void loadDeviceState();
     void saveDeviceState();
 
-    void onLoginFinished(int code);
-
     QString getUnlockkey() {
         return unlockkey;
     }
@@ -235,7 +233,7 @@ public slots:
     void runPackage(const QString& packageId, const QString& version, const QString& user);
     XAsyncVariant* resolvePackage(const QString& packageId, const QString& version);
 signals:
-    void accountAcquireFinished(QObject* account);
+    void accountAcquireFinished(const QString& accountName);
 
     void accountInfoChanged();
     void packagesChanged();

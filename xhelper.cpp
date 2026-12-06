@@ -194,8 +194,11 @@ void XHelper::acquireAccount(QWindow *parent) {
             auto u = new XUser(data->helper);
             u->setAccountName(QString::fromStdString(data->accountName));
             u->user = (void*)user;
-            data->helper->loginCache[QString::fromStdString(data->accountName)] = u;
+            auto accountName = QString::fromStdString(data->accountName);
+            data->helper->loginCache[accountName] = u;
+            data->helper->accountAcquireFinished(accountName);
             data->helper->accountInfoChanged();
+
             data->helper->api.user_export(user, data, [](void* ctx, const char* serialized) {
                 Data* data = (Data*)ctx;
                 Encryption enc;
@@ -219,18 +222,13 @@ void XHelper::acquireAccount(QWindow *parent) {
             });
         });
     }, [](uint64_t context, const char* error) {
-        Data* data = (Data*)context;
-        delete data;
+        auto qapp = QCoreApplication::instance();
+        QMetaObject::invokeMethod(qapp, [data = (Data*)context, error]() {
+            qWarning() << "Account acquisition failed:" << error;
+            data->helper->accountAcquireFinished(QString());
+            delete data;
+        });
     });
-}
-
-void XHelper::onLoginFinished(int code) {
-    if (!api.isValid()) {
-        return;
-    }
-    accountAcquireFinished(nullptr);
-    emit accountInfoChanged();
-    window = nullptr;
 }
 
 void XHelper::updateDevice() {

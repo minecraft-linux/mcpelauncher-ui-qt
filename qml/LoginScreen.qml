@@ -196,6 +196,15 @@ Item {
     }
 
     Connections {
+        target: xhelper
+        function onAccountAcquireFinished(acc) {
+            acquiringAccount = false
+            if (acc)
+                root.finished()
+        }
+    }
+
+    Connections {
         target: window
         function onClosing() {
             application.quit()
