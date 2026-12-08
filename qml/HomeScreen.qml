@@ -110,14 +110,14 @@ BaseScreen {
                                 "action": actionViewLog,
                                 "color": "#262"
                             }
-                        if (googleLoginHelper.account === null)
+                        if (googleLoginHelper.account === null && Object.keys(window.xhelper.loginCache).length === 0)
                             return {
                                 "title": qsTr("Action required"),
                                 "description": qsTr("Please sign into your Google Play account."),
                                 "actionText": qsTr("Sign in"),
                                 "action": actionSignIn
                             }
-                        if ((!playVerChannel.hasVerifiedLicense && LAUNCHER_ENABLE_GOOGLE_PLAY_LICENCE_CHECK && !launcherSettings.trialMode) || (activeVersionNeedsDownload && playVerChannel.licenseStatus !== 3))
+                        if (googleLoginHelper.account !== null && (!playVerChannel.hasVerifiedLicense && LAUNCHER_ENABLE_GOOGLE_PLAY_LICENCE_CHECK && !launcherSettings.trialMode) || (activeVersionNeedsDownload && playVerChannel.licenseStatus !== 3))
                             return {
                                 "title": qsTr("Can't verify license"),
                                 "description": qsTr("You should have purchased Minecraft%1 in your Google Play account to download it here. If you have used a wrong account, please sign out and sign in again.").arg(launcherSettings.trialMode ? " (Trial)" : ""),
@@ -326,7 +326,7 @@ BaseScreen {
                     color: "#832"
                     dismissible: false
                     title: qsTr("Error")
-                    visible: (playApi.googleLoginError.length > 0 || playVerChannel.licenseStatus == 2) && launcherSettings.showNotifications
+                    visible: (playApi.googleLoginError.length > 0 || playVerChannel.licenseStatus == 2) && googleLoginHelper.account !== null && launcherSettings.showNotifications
                     description: {
                         var msg = playApi.googleLoginError || playVerChannel.licenseStatus == 2 && qsTr("Access to the Google Play Apk Library has been rejected.")
                         if (!launcherSettings.trialMode && (playVerChannel.licenseStatus == 2))
@@ -487,7 +487,7 @@ BaseScreen {
                         profileManager.activeProfile = currentProfile
                     }
                 }
-                enabled: !(progressbarVisible || gameLauncher.running || googleLoginHelper.account === null)
+                enabled: !(progressbarVisible || gameLauncher.running || googleLoginHelper.account === null && Object.keys(window.xhelper.loginCache).length === 0)
             }
 
             MButton {
@@ -570,13 +570,18 @@ BaseScreen {
                     const profile = profileManager.activeProfile
                     playScreen.xprogress = xhelper.downloadPackage(xodusContentID, profile.versionDirName);
                     playScreen.xprogress.finished.connect(function() {
-                        //progressBar.value = 1.0;
+                        progressBar.value = 0;
                         playScreen.xprogress = null;
                         xhelper.runPackage(xodusContentID, profile.versionDirName, profile.account);
                     });
+                    playScreen.xprogress.error.connect(function(error) {
+                        progressBar.value = 0;
+                        playScreen.xprogress = null;
+                        playDownloader.text = error
+                        playDownloader.open()
+                    });
                     progressBar.value = Qt.binding(function() {
                         var p = 1.0 * playScreen.xprogress.progress / playScreen.xprogress.maximum;
-                        console.log("progress " + p + " " + playScreen.xprogress.progress + " / " + playScreen.xprogress.maximum)
                         return p
                     });
                     return
@@ -836,6 +841,9 @@ BaseScreen {
 
     // Tests for raw Google Play latest (previous default, always true)
     function checkGooglePlayLatestSupport() {
+        if (googleLoginHelper.account !== null) {
+            return false;
+        }
         if (versionManager.availableArchivalVersions.length === 0) {
             console.log("Bug errata 1")
             playScreen.warnMessage = qsTr("mcpelauncher-versiondb not loaded. Cannot check Minecraft version compatibility.")

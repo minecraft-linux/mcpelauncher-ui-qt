@@ -166,8 +166,7 @@ void XHelper::acquireAccount(QWindow *parent) {
         std::string accountName;
     };
     api.user_refresh(runtime, device, nullptr, (uint64_t)(new Data{this, parent}), [](uint64_t context, const void* webview_context, const char* start_url, const char* end_url) {
-        auto qapp = QCoreApplication::instance();
-        QMetaObject::invokeMethod(qapp, [data = (Data*)context, webview_context, start_url, end_url]() {
+        QMetaObject::invokeMethod(((Data*)context)->helper, [data = (Data*)context, webview_context, start_url, end_url]() {
             XHelper* helper = data->helper;
             QWindow* parent = data->parent;
             helper->window = new XLoginWindow();
@@ -189,8 +188,7 @@ void XHelper::acquireAccount(QWindow *parent) {
             });
         });
     }, [](uint64_t context, const void* user) {
-        auto qapp = QCoreApplication::instance();
-        QMetaObject::invokeMethod(qapp, [data = (Data*)context, user]() {
+        QMetaObject::invokeMethod(((Data*)context)->helper, [data = (Data*)context, user]() {
             auto u = new XUser(data->helper);
             u->setAccountName(QString::fromStdString(data->accountName));
             u->user = (void*)user;
@@ -222,8 +220,7 @@ void XHelper::acquireAccount(QWindow *parent) {
             });
         });
     }, [](uint64_t context, const char* error) {
-        auto qapp = QCoreApplication::instance();
-        QMetaObject::invokeMethod(qapp, [data = (Data*)context, error]() {
+        QMetaObject::invokeMethod(((Data*)context)->helper, [data = (Data*)context, error]() {
             qWarning() << "Account acquisition failed:" << error;
             data->helper->accountAcquireFinished(QString());
             delete data;
@@ -283,7 +280,7 @@ void XHelper::importDeviceFromXodus() {
             }
             d->saveDeviceState();
         });
-    }, [](uint64_t context, const char* error){
+    }, [](uint64_t context, const char* error) {
         qDebug() << "Device refresh failure:" << QString::fromUtf8(error);
     });
 }
@@ -323,6 +320,7 @@ XProgress *XHelper::downloadPackage(const QString &packageId, const QString &ver
         QMetaObject::invokeMethod(d->helper, [context, sver]() {
             auto d = (Data*)context;
             QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(sver));
+
             auto packageFiles = doc.object().value("PackageFiles").toArray();
             for (const auto& file : packageFiles) {
                 if (file.toObject().value("FileName").toString().endsWith(".msixvc")) {
@@ -336,8 +334,7 @@ XProgress *XHelper::downloadPackage(const QString &packageId, const QString &ver
                         auto data = (Data*)user;
                         qDebug() << "fetch success for handle:" << pkg;
                         data->helper->api.package_dump(pkg);
-                        auto qapp = QCoreApplication::instance();
-                        QMetaObject::invokeMethod(qapp, [data, pkg]() {
+                        QMetaObject::invokeMethod(data->helper, [data, pkg]() {
                             data->timer = new QTimer(data->helper);
 
                             QObject::connect(data->timer, &QTimer::timeout, data->helper, [pkg, data]() {
@@ -362,7 +359,9 @@ XProgress *XHelper::downloadPackage(const QString &packageId, const QString &ver
                                 [](uint64_t ucontext, const char* error){
                                     auto data = (Data*)ucontext;
                                     qDebug() << "Download failed for context:" << ucontext << "error:" << error << "user:" << data->user;
-                                    QMetaObject::invokeMethod(data->timer, [data]() {
+                                    auto qerror = QString::fromUtf8(error);
+                                    QMetaObject::invokeMethod(data->timer, [data, qerror]() {
+                                        data->progress->error(qerror);
                                         data->timer->stop();
                                         delete data->timer;
                                         delete data;
@@ -371,17 +370,30 @@ XProgress *XHelper::downloadPackage(const QString &packageId, const QString &ver
                             );
                         });
                     }, [](void *user, const char* error){
+                        auto data = (Data*)user;
                         qDebug() << "Failed to fetch package:" << error;
+                        auto qerror = QString::fromUtf8(error);
+                        QMetaObject::invokeMethod(data->helper, [data, qerror]() {
+                            data->progress->error(qerror);
+                            delete data;
+                        });
                     });
-
+                    return;
                 }
             }
-
+            QMetaObject::invokeMethod(d->helper, [d]() {
+                d->progress->error("Package not found");
+                delete d;
+            }, Qt::QueuedConnection);
         });
     }, [](uint64_t context, const char* version){
         qDebug() << "Failure:" << QString::fromUtf8(version);
-        auto d = (Data*)context;
-        delete d;
+        auto data = (Data*)context;
+        auto qerror = QString::fromUtf8(version);
+        QMetaObject::invokeMethod(data->helper, [data, qerror]() {
+            data->progress->error(qerror);
+            delete data;
+        }, Qt::QueuedConnection);
     });
 
     return progress;
@@ -410,28 +422,36 @@ XAsyncVariant* XHelper::resolvePackage(const QString &packageId, const QString &
     if (!api.isValid()) {
         return nullptr;
     }
-    XAsyncVariant* progress = new XAsyncVariant();
+    XAsyncVariant* xasyncvariant = new XAsyncVariant();
     auto user = this->loginCache.first()->user;
     auto device = this->device;
     struct Data {
         XHelper* helper;
         void* user;
-        XAsyncVariant* progress; 
+        XAsyncVariant* xasyncvariant; 
         const void* device;
-    } *d = new Data{this, user, progress, device};
+    } *d = new Data{this, user, xasyncvariant, device};
     d->helper->api.get_game_versions(runtime, d->helper->device, packageId.toStdString().c_str(), version.isEmpty() ? nullptr : version.toStdString().c_str(), (uint64_t)d, [](uint64_t context, const char* version){
         std::string sver = version;
         auto d = (Data*)context;
         QMetaObject::invokeMethod(d->helper, [context, sver]() {
             auto d = (Data*)context;
             QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(sver));
-            d->progress->setVariant(QVariant::fromValue(doc.object()));
+            d->xasyncvariant->setVariant(QVariant::fromValue(doc.object()));
             delete d;
         });
     }, [](uint64_t context, const char* version){
         qDebug() << "Failure:" << QString::fromUtf8(version);
         auto d = (Data*)context;
-        delete d;
+        auto qerror = QString::fromUtf8(version);
+        QMetaObject::invokeMethod(d->helper, [context, qerror]() {
+            auto d = (Data*)context;
+            QVariantMap errorMap;
+            errorMap["PackageFound"] = false;
+            errorMap["error"] = qerror;
+            d->xasyncvariant->setVariant(QVariant::fromValue(errorMap));
+            delete d;
+        });
     });
-    return progress;
+    return xasyncvariant;
 }

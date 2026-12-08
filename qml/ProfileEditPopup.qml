@@ -296,7 +296,7 @@ Popup {
                                                             }
                                                             isLoading = false
                                                             if(hasMore && profileVersion.currentIndex === -1) {
-                                                                if (profile.versionType == ProfileInfo.LOCKED_NAME) {
+                                                                if (profile !== null && profile.versionType == ProfileInfo.LOCKED_NAME) {
                                                                     var index = -1
                                                                     for (var i = 0; i < profileVersion.model.count; i++) {
                                                                         if (profileVersion.model.get(i).id === profile.versionDirName) {
@@ -305,6 +305,8 @@ Popup {
                                                                         }
                                                                     }
                                                                     profileVersion.currentIndex = index
+                                                                } else {
+                                                                    profileVersion.currentIndex = 0
                                                                 }
                                                             }
                                                         })
@@ -711,11 +713,9 @@ Popup {
         profile = null
         profileName.text = ""
         profileName.enabled = true
-        profileVersion.extraVersionName = null
-        profileVersion.update()
-        profileVersion.currentIndex = 0
         profileTexturePatch.currentIndex = 0
-        profileBackend.currentIndex = 0;
+        profileBackend.currentIndex = googleLoginHelper.account !== null ? 0 : 1;
+        changeBackend();
         if (SHOW_ANGLEBACKEND) {
             profileGraphicsAPI.currentIndex = 0
         }
@@ -751,59 +751,67 @@ Popup {
     
     function changeBackend() {
         console.log("changeBackend isXodus = " + isXodus)
+        profileVersion.extraVersionName = null
         profileVersion.update()
+        profileVersion.currentIndex = 0
         if(!isXodus) {
-            if (profile.versionType == ProfileInfo.LATEST_GOOGLE_PLAY) {
-                profileVersion.currentIndex = 0
-            } else if (profile.versionType == ProfileInfo.LOCKED_CODE) {
-                var index = -1
-                for (var i = 0; i < versionsmodel.count; i++) {
-                    var entry = profileVersion.data[i]
-                    var diff = googleLoginHelperInstance.chromeOS ? 1000000000 : 0
-                    if (entry && entry.obj && ((entry.obj.versionCode === profile.versionCode) || (entry.obj.versionCode === (profile.versionCode - diff))) && profile.arch === entry.arch) {
-                        index = i
-                        break
+            if (profile !== null) {
+                if (profile.versionType == ProfileInfo.LATEST_GOOGLE_PLAY) {
+                    profileVersion.currentIndex = 0
+                } else if (profile.versionType == ProfileInfo.LOCKED_CODE) {
+                    var index = -1
+                    for (var i = 0; i < versionsmodel.count; i++) {
+                        var entry = profileVersion.data[i]
+                        var diff = googleLoginHelperInstance.chromeOS ? 1000000000 : 0
+                        if (entry && entry.obj && ((entry.obj.versionCode === profile.versionCode) || (entry.obj.versionCode === (profile.versionCode - diff))) && profile.arch === entry.arch) {
+                            index = i
+                            break
+                        }
                     }
-                }
-                if (index === -1) {
-                    profileVersion.extraVersionName = getDisplayedVersionName()
-                    var extraversion = {
-                        "name": profileVersion.extraVersionName,
-                        "versionType": ProfileInfo.LOCKED_CODE,
-                        "obj": {
-                            "versionCode": profile.versionCode
-                        },
-                        "arch": profile.arch
+                    if (index === -1) {
+                        profileVersion.extraVersionName = getDisplayedVersionName()
+                        var extraversion = {
+                            "name": profileVersion.extraVersionName,
+                            "versionType": ProfileInfo.LOCKED_CODE,
+                            "obj": {
+                                "versionCode": profile.versionCode
+                            },
+                            "arch": profile.arch
+                        }
+                        versionsmodel.append(extraversion)
+                        profileVersion.data.push(extraversion)
+                        profileVersion.currentIndex = versionsmodel.count - 1
+                    } else {
+                        profileVersion.currentIndex = index
                     }
-                    versionsmodel.append(extraversion)
-                    profileVersion.data.push(extraversion)
-                    profileVersion.currentIndex = versionsmodel.count - 1
-                } else {
-                    profileVersion.currentIndex = index
-                }
-            } else if (profile.versionType == ProfileInfo.LOCKED_NAME) {
-                var index = -1
-                for (var i = 0; i < versionsmodel.count; i++) {
-                    if (profileVersion.data[i].obj && profileVersion.data[i].obj.directory === profile.directory) {
-                        index = i
-                        break
+                } else if (profile.versionType == ProfileInfo.LOCKED_NAME) {
+                    var index = -1
+                    for (var i = 0; i < versionsmodel.count; i++) {
+                        if (profileVersion.data[i].obj && profileVersion.data[i].obj.directory === profile.directory) {
+                            index = i
+                            break
+                        }
                     }
-                }
-                if (index === -1) {
-                    profileVersion.extraVersionName = getDisplayedVersionName() //profile.versionDirName
-                    var extraversion = {
-                        "name": profileVersion.extraVersionName,
-                        "versionType": ProfileInfo.LOCKED_NAME
+                    if (index === -1) {
+                        profileVersion.extraVersionName = getDisplayedVersionName() //profile.versionDirName
+                        var extraversion = {
+                            "name": profileVersion.extraVersionName,
+                            "versionType": ProfileInfo.LOCKED_NAME
+                        }
+                        versionsmodel.append(extraversion)
+                        profileVersion.data.push(extraversion)
+                        profileVersion.currentIndex = versionsmodel.count - 1
+                    } else {
+                        profileVersion.currentIndex = index
                     }
-                    versionsmodel.append(extraversion)
-                    profileVersion.data.push(extraversion)
-                    profileVersion.currentIndex = versionsmodel.count - 1
-                } else {
-                    profileVersion.currentIndex = index
                 }
             }
         } else {
             profileVersion.currentIndex = -1;
+        }
+
+        if(profile === null) {
+            return;
         }
 
         profileTexturePatch.currentIndex = 0

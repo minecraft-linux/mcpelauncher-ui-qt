@@ -77,6 +77,7 @@ public:
 signals:
     void progressChanged();
     void finished();
+    void error(const QString&);
 };
 
 class XHelper;
