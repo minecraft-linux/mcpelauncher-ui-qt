@@ -572,7 +572,7 @@ BaseScreen {
                     playScreen.xprogress.finished.connect(function() {
                         progressBar.value = 0;
                         playScreen.xprogress = null;
-                        xhelper.runPackage(xodusContentID, profile.versionDirName, profile.account);
+                        xhelper.runPackage(xodusContentID, profile.versionDirName, profile.account, window.getCurrentGameDataDir());
                     });
                     playScreen.xprogress.error.connect(function(error) {
                         progressBar.value = 0;

@@ -75,6 +75,7 @@ Item {
 
             PlayButton {
                 text: qsTr("Sign in with Microsoft")
+                enabled: xhelper.valid
                 Layout.fillWidth: true
                 Layout.topMargin: 10
                 onClicked: function () {

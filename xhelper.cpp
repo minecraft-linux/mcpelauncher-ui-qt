@@ -5,15 +5,34 @@
 #include <QDir>
 #include <QWindow>
 #include <QtConcurrent>
+#include <QProcess>
 #include "supportedandroidabis.h"
 #include "launchersettings.h"
 #include "encryption.h"
 #include <dlfcn.h>
+#include <mcpelauncher/path_helper.h>
 
 using namespace XSignInUiQt;
 
 LibXApi::LibXApi() {
+    std::string _path;
     const char* path = std::getenv("X_API_PATH");
+    if (!path) {
+        try {
+            _path = PathHelper::findDataFile(std::string("lib/native/libx_api."
+#ifdef __APPLE__
+            "dylib"
+#elif defined(_WIN32)
+            "dll"
+#elif defined(__linux__)
+            "so"
+#endif
+            ));
+            path = _path.c_str();
+        } catch (...) {
+            _path.clear();
+        }
+    }
     if (!path) {
         handle = nullptr;
         return;
@@ -55,9 +74,37 @@ XUser::~XUser() noexcept {
         helper->api.user_release(user);
 }
 
+static std::string try_resolve(std::string path) {
+    try {
+        auto r = PathHelper::findDataFile(path);
+        if(!r.empty()) {
+            return r;
+        }
+    } catch(...) {
+
+    }
+    return path;
+}
+
 XHelper::XHelper() {
     if (!api.isValid()) {
         return;
+    }
+    try {
+        auto gdk_config = PathHelper::findDataFile(std::string("gdk.config.json"));
+        QFile gdkFile(QString::fromStdString(gdk_config));
+        if (!gdkFile.open(QIODevice::ReadOnly)) {
+            throw std::runtime_error("Failed to open gdk.config.json");
+        }
+        QByteArray gdkData = gdkFile.readAll();
+        QJsonDocument doc = QJsonDocument::fromJson(gdkData);
+        wine = try_resolve(doc.object().value("wine").toString().toStdString());
+        auto requiredLibsArray = doc.object().value("required_libs").toArray();
+        for (const auto& lib : requiredLibsArray) {
+            required_libs.push_back(try_resolve(lib.toString().toStdString()));
+        }
+        prefix_subdir = doc.object().value("prefix_subdir").toString().toStdString();
+    } catch (...) {
     }
     runtime = api.initialize();
     device = nullptr;
@@ -103,6 +150,7 @@ void XHelper::loadAccount() {
                 }
                 d->device = device;
                 d->saveDeviceState();
+                d->validChanged();
             }
         });
     }, [](uint64_t context, const char* error){
@@ -399,7 +447,7 @@ XProgress *XHelper::downloadPackage(const QString &packageId, const QString &ver
     return progress;
 }
 
-void XHelper::runPackage(const QString &packageId, const QString &version, const QString& user) {
+void XHelper::runPackage(const QString &packageId, const QString &version, const QString& user, const QString& profileData) {
     if (!api.isValid()) {
         return;
     }
@@ -408,12 +456,41 @@ void XHelper::runPackage(const QString &packageId, const QString &version, const
     auto suser = this->loginCache.first();
     auto xuser = this->loginCache.value(user, suser);
 
-    std::thread([runtime = runtime, device = device, user = suser->user, xuser = xuser->user, baseDir, d = this](){
-        const char* wine = std::getenv("X_API_WINE");
+    std::thread([runtime = runtime, device = device, user = suser->user, xuser = xuser->user, baseDir, profileData, d = this](){
+        const char* wine = d->wine.empty() ? std::getenv("X_API_WINE") : d->wine.c_str();
         if (!wine) {
             wine = "wine";
         }
+        auto prefixDir = QDir(QUrl(profileData).toLocalFile()).filePath("pfx");
+        putenv(strdup(("WINEPREFIX=" + prefixDir).toStdString().c_str()));
+        auto drive_c = QDir(QDir(prefixDir).filePath(d->prefix_subdir.data())).filePath("drive_c");
 
+        auto configFileName = QDir(drive_c).filePath("mcpelauncher.config");
+
+        QFile config(configFileName);
+        if (!config.open(QIODevice::ReadOnly)) {
+            QProcess process;
+            process.setProgram(wine);
+            process.setProcessChannelMode(QProcess::ForwardedChannels);
+            auto env = QProcess::systemEnvironment();
+            env.append("WINEPREFIX=" + prefixDir);
+            process.setEnvironment(env);
+            process.setArguments({"cmd", "/c", "winepath.exe %APPDATA% > C:\\mcpelauncher.config"});
+            process.start();
+            process.waitForFinished();
+            int code = process.exitCode();
+            config.open(QIODevice::ReadOnly);
+        }
+        auto line = config.readLine();
+        auto appdata = QString::fromUtf8(line).trimmed();
+        auto users = QDir(appdata).filePath("Minecraft Bedrock/Users");
+        QFile::link(QUrl(profileData).toLocalFile(), QDir(users).filePath("Shared"));
+        // xuid???
+
+        auto system32 = QDir(drive_c).filePath("windows/system32");
+        for(auto&& entry : d->required_libs) {
+            QFile::link(QString::fromStdString(entry), QDir(system32).filePath(QFileInfo(QString::fromStdString(entry)).fileName()));
+        }
         d->api.run_game(runtime, device, user, xuser, baseDir.toStdString().c_str(), wine);
     }).detach();
 }

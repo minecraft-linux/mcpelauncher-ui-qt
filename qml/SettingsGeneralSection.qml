@@ -144,6 +144,7 @@ ColumnLayout {
         MButton {
             Layout.alignment: Qt.AlignRight
             text: qsTr("Import Device from Xodus")
+            enabled: xhelper.valid
 
             onClicked: {
                 settingsGeneralColumn.xhelper.importDeviceFromXodus()
@@ -154,6 +155,7 @@ ColumnLayout {
             id: btn
             Layout.alignment: Qt.AlignRight
             text: qsTr("Add Microsoft Account")
+            enabled: xhelper.valid
 
             property XHelper xhelper: settingsGeneralColumn.xhelper
             onClicked: {

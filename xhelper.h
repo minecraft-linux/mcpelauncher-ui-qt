@@ -84,16 +84,27 @@ class XHelper;
 class XUser : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString accountName READ getAccountName NOTIFY accountInfoChanged)
+    Q_PROPERTY(QString xuid READ getXuid NOTIFY accountInfoChanged)
     QString accountName;
+    QString xuid;
 public:
     void* user = nullptr;
     XHelper* helper;
     QString getAccountName() const {
         return accountName;
     }
+    QString getXuid() const {
+        return xuid;
+    }
     void setAccountName(const QString& name) {
         if (accountName != name) {
             accountName = name;
+            emit accountInfoChanged();
+        }
+    }
+    void setXuid(const QString& id) {
+        if (xuid != id) {
+            xuid = id;
             emit accountInfoChanged();
         }
     }
@@ -168,6 +179,7 @@ class XHelper : public QObject {
     Q_PROPERTY(QString unlockkey READ getUnlockkey WRITE setUnlockkey NOTIFY accountInfoChanged)
     Q_PROPERTY(QVariantMap loginCache READ getLoginCache NOTIFY accountInfoChanged)
     Q_PROPERTY(QVariantMap packages READ getPackages NOTIFY packagesChanged)
+    Q_PROPERTY(bool valid READ isValid NOTIFY validChanged)
 
 private:
     void* runtime = nullptr;
@@ -179,6 +191,9 @@ private:
     QString unlockkey;
     QMap<QString, XUser*> loginCache;
     QMap<QString, XPackage*> packages;
+    std::string wine;
+    std::vector<std::string> required_libs;
+    std::string prefix_subdir;
 
     void loadDeviceState();
     void saveDeviceState();
@@ -196,6 +211,10 @@ private:
             this->unlockkey = key;
             loadAccount();
         }
+    }
+
+    bool isValid() {
+        return runtime != nullptr && device != nullptr;
     }
 
 public:
@@ -231,7 +250,7 @@ public slots:
     void importDeviceFromXodus();
 
     XProgress* downloadPackage(const QString& packageId, const QString& version);
-    void runPackage(const QString& packageId, const QString& version, const QString& user);
+    void runPackage(const QString& packageId, const QString& version, const QString& user, const QString& profileData);
     XAsyncVariant* resolvePackage(const QString& packageId, const QString& version);
 signals:
     void accountAcquireFinished(const QString& accountName);
@@ -240,4 +259,5 @@ signals:
     void packagesChanged();
 
     void loginError(QString error);
+    void validChanged();
 };
