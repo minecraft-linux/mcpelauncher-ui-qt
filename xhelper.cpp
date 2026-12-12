@@ -48,6 +48,7 @@ LibXApi::LibXApi() {
     destroy_package = (decltype(destroy_package))dlsym(handle, "destroy_package");
     package_dump = (decltype(package_dump))dlsym(handle, "package_dump");
     user_export = (decltype(user_export))dlsym(handle, "user_export");
+    user_xuid = (decltype(user_xuid))dlsym(handle, "user_xuid");
     user_import = (decltype(user_import))dlsym(handle, "user_import");
     device_export = (decltype(device_export))dlsym(handle, "device_export");
     device_import = (decltype(device_import))dlsym(handle, "device_import");
@@ -164,10 +165,12 @@ void XHelper::loadAccount() {
         if(enc.Decrypt(got, unlockkey.toStdString()) == "true") {
             auto identifier = enc.Decrypt(settings.value("identifier").toString().toStdString(), unlockkey.toStdString());
             auto serialized = enc.Decrypt(settings.value("serialized").toString().toStdString(), unlockkey.toStdString());
+            auto xuid = enc.Decrypt(settings.value("xuid").toString().toStdString(), unlockkey.toStdString());
             auto u = new XUser(this);
             u->setAccountName(QString::fromStdString(identifier));
             u->user = api.user_import(serialized.data());
             loginCache[QString::fromStdString(identifier)] = u;
+            u->setXuid(QString::fromStdString(xuid));
         } else {
             hasEncryptedCredentials = true;
         }
@@ -203,6 +206,10 @@ void XHelper::saveDeviceState() {
 }
 
 void XHelper::acquireAccount(QWindow *parent) {
+    refreshAccount(parent, "");
+}
+
+void XHelper::refreshAccount(QWindow *parent, const QString& accountName) {
     if (!api.isValid()) {
         return;
     }
@@ -212,11 +219,18 @@ void XHelper::acquireAccount(QWindow *parent) {
         XHelper* helper;
         QWindow* parent;
         std::string accountName;
+        XUser *xuser;
+        bool refresh;
     };
-    api.user_refresh(runtime, device, nullptr, (uint64_t)(new Data{this, parent}), [](uint64_t context, const void* webview_context, const char* start_url, const char* end_url) {
+    auto xuser = this->loginCache.value(accountName, nullptr);
+    api.user_refresh(runtime, device, xuser ? xuser->user : nullptr, (uint64_t)(new Data{this, parent, accountName.toStdString(), xuser, !!xuser}), [](uint64_t context, const void* webview_context, const char* start_url, const char* end_url) {
         QMetaObject::invokeMethod(((Data*)context)->helper, [data = (Data*)context, webview_context, start_url, end_url]() {
             XHelper* helper = data->helper;
             QWindow* parent = data->parent;
+            if(parent == nullptr) {
+                helper->api.user_webview_submit(webview_context, nullptr);
+                return;
+            }
             helper->window = new XLoginWindow();
             if(start_url) {
                 helper->window->setUrl(QString::fromUtf8(start_url));
@@ -237,13 +251,20 @@ void XHelper::acquireAccount(QWindow *parent) {
         });
     }, [](uint64_t context, const void* user) {
         QMetaObject::invokeMethod(((Data*)context)->helper, [data = (Data*)context, user]() {
-            auto u = new XUser(data->helper);
+            auto u = data->xuser ? data->xuser : new XUser(data->helper);
             u->setAccountName(QString::fromStdString(data->accountName));
             u->user = (void*)user;
+            data->xuser = u;
             auto accountName = QString::fromStdString(data->accountName);
             data->helper->loginCache[accountName] = u;
             data->helper->accountAcquireFinished(accountName);
             data->helper->accountInfoChanged();
+
+            data->helper->api.user_xuid(user, data, +[](void* context, const char* xuid) {
+                Data* data = (Data*)context;
+                qDebug() << "User XUID:" << xuid;
+                data->xuser->setXuid(QString::fromUtf8(xuid));
+            });
 
             data->helper->api.user_export(user, data, [](void* ctx, const char* serialized) {
                 Data* data = (Data*)ctx;
@@ -256,12 +277,24 @@ void XHelper::acquireAccount(QWindow *parent) {
                     }
                 }
                 int entries = data->helper->settings.beginReadArray("msaccounts");
+                int entry = entries;
+                if(data->refresh) {
+                    for(int i = 0; i < entries; ++i) {
+                        data->helper->settings.setArrayIndex(i);
+                        QString identifier = data->helper->settings.value("identifier", "").toString();
+                        if(enc.Decrypt(identifier.toStdString(), data->helper->unlockkey.toStdString()) == data->accountName) {
+                            entry = i;
+                            break;
+                        }
+                    }
+                }
                 data->helper->settings.endArray();
-                data->helper->settings.beginWriteArray("msaccounts");
-                data->helper->settings.setArrayIndex(entries);
+                data->helper->settings.beginWriteArray("msaccounts", data->refresh ? entries : entries + 1);
+                data->helper->settings.setArrayIndex(entry);
                 data->helper->settings.setValue("encrypted", QString::fromStdString(enc.Encrypt("true", data->helper->unlockkey.toStdString())));
                 data->helper->settings.setValue("identifier", QString::fromStdString(enc.Encrypt(data->accountName, data->helper->unlockkey.toStdString())));
                 data->helper->settings.setValue("serialized", QString::fromStdString(enc.Encrypt(serialized, data->helper->unlockkey.toStdString())));
+                data->helper->settings.setValue("xuid", QString::fromStdString(enc.Encrypt(data->xuser->getXuid().toStdString(), data->helper->unlockkey.toStdString())));
                 data->helper->settings.endArray();
 
                 delete data;
@@ -302,6 +335,7 @@ void XHelper::signOut(const QString& accountName) {
                 *reinterpret_cast<std::string*>(ctx) = serialized;
             });
             settings.setValue("serialized", QString::fromStdString(enc.Encrypt(serialized, unlockkey.toStdString())));
+            settings.setValue("xuid", QString::fromStdString(enc.Encrypt(loginCache.values().at(i)->getXuid().toStdString(), unlockkey.toStdString())));
         }
         settings.endArray();
     }
@@ -456,7 +490,7 @@ void XHelper::runPackage(const QString &packageId, const QString &version, const
     auto suser = this->loginCache.first();
     auto xuser = this->loginCache.value(user, suser);
 
-    std::thread([runtime = runtime, device = device, user = suser->user, xuser = xuser->user, baseDir, profileData, d = this](){
+    std::thread([runtime = runtime, device = device, user = suser->user, xuser, baseDir, profileData, d = this](){
         const char* wine = d->wine.empty() ? std::getenv("X_API_WINE") : d->wine.c_str();
         if (!wine) {
             wine = "wine";
@@ -481,17 +515,21 @@ void XHelper::runPackage(const QString &packageId, const QString &version, const
             int code = process.exitCode();
             config.open(QIODevice::ReadOnly);
         }
-        auto line = config.readLine();
-        auto appdata = QString::fromUtf8(line).trimmed();
-        auto users = QDir(appdata).filePath("Minecraft Bedrock/Users");
-        QFile::link(QUrl(profileData).toLocalFile(), QDir(users).filePath("Shared"));
-        // xuid???
-
         auto system32 = QDir(drive_c).filePath("windows/system32");
         for(auto&& entry : d->required_libs) {
             QFile::link(QString::fromStdString(entry), QDir(system32).filePath(QFileInfo(QString::fromStdString(entry)).fileName()));
         }
-        d->api.run_game(runtime, device, user, xuser, baseDir.toStdString().c_str(), wine);
+        auto line = config.readLine();
+        auto appdata = QString::fromUtf8(line).trimmed();
+        auto users = QDir(appdata).filePath("Minecraft Bedrock/Users");
+        QDir(users).mkpath(".");
+        QFile::link(QUrl(profileData).toLocalFile(), QDir(users).filePath("Shared"));
+        auto xuid = xuser->getXuid();
+        if(!xuid.isEmpty()) {
+            QFile::link(QUrl(profileData).toLocalFile(), QDir(users).filePath(xuid));
+        }
+
+        d->api.run_game(runtime, device, user, xuser->user, baseDir.toStdString().c_str(), wine);
     }).detach();
 }
 

@@ -133,6 +133,7 @@ struct LibXApi {
     void (*destroy_package)(const void* pkg);
     void (*package_dump)(const void* pkg);
     void (*user_export)(const void* user, void*ctx, void (*callback)(void*ctx, const char* serialized));
+    void (*user_xuid)(const void* user, void*ctx, void (*callback)(void*ctx, const char* xuid));
     void* (*user_import)(const char* serialized);
     void (*device_export)(const void* device, void*ctx, void (*callback)(void*ctx, const char* serialized));
     void* (*device_import)(const char* serialized);
@@ -244,6 +245,7 @@ public:
     bool hideLatest();
 public slots:
     void acquireAccount(QWindow *parent);
+    void refreshAccount(QWindow *parent, const QString& accountName);
 
     void signOut(const QString& accountName);
 

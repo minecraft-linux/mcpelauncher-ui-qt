@@ -130,6 +130,14 @@ ColumnLayout {
 
                 MButton {
                     Layout.alignment: Qt.AlignRight
+                    text: qsTr("Refresh")
+                    onClicked: {
+                        btn.xhelper.refreshAccount(window, googleAcountRow.d)
+                    }
+                }
+
+                MButton {
+                    Layout.alignment: Qt.AlignRight
                     text: qsTr("Sign out")
                     onClicked: {
                         btn.xhelper.signOut(googleAcountRow.d)
