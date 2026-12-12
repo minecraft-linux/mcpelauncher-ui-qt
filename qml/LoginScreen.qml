@@ -11,6 +11,7 @@ Item {
     property VersionManager versionManager
     property bool acquiringAccount: false
     property bool extractingApk: false
+    property XHelper xhelper
 
     signal finished
 
@@ -69,6 +70,17 @@ Item {
                 onClicked: function () {
                     acquiringAccount = true
                     googleLoginHelper.acquireAccount(window)
+                }
+            }
+
+            PlayButton {
+                text: qsTr("Sign in with Microsoft")
+                enabled: xhelper.valid
+                Layout.fillWidth: true
+                Layout.topMargin: 10
+                onClicked: function () {
+                    acquiringAccount = true
+                    xhelper.acquireAccount(window)
                 }
             }
 
@@ -177,6 +189,15 @@ Item {
 
     Connections {
         target: googleLoginHelper
+        function onAccountAcquireFinished(acc) {
+            acquiringAccount = false
+            if (acc)
+                root.finished()
+        }
+    }
+
+    Connections {
+        target: xhelper
         function onAccountAcquireFinished(acc) {
             acquiringAccount = false
             if (acc)

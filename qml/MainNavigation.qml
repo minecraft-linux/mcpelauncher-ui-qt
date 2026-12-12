@@ -2,12 +2,14 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import "Components"
+import io.mrarm.mcpelauncher 1.0
 
 RowLayout {
     id: mainNavigation
     spacing: 0
     property int currentIndex: 0
     property bool useWideLayout: window.width > 720
+    property XHelper xhelper
 
     Rectangle {
         Layout.fillHeight: true
@@ -87,6 +89,7 @@ RowLayout {
             hasUpdate: window.hasUpdate
             updateDownloadUrl: window.updateDownloadUrl
             isVersionsInitialized: window.isVersionsInitialized
+            xhelper: mainNavigation.xhelper
         }
     }
 
@@ -129,6 +132,7 @@ RowLayout {
             googleLoginHelper: googleLoginHelperInstance
             versionManager: versionManagerInstance
             playVerChannel: playVerChannelInstance
+            xhelper: mainNavigation.xhelper
         }
     }
 
