@@ -249,6 +249,8 @@ public slots:
 
     void signOut(const QString& accountName);
 
+    void storeLogin();
+
     void importDeviceFromXodus();
 
     XProgress* downloadPackage(const QString& packageId, const QString& version);

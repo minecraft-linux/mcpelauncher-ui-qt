@@ -262,43 +262,11 @@ void XHelper::refreshAccount(QWindow *parent, const QString& accountName) {
 
             data->helper->api.user_xuid(user, data, +[](void* context, const char* xuid) {
                 Data* data = (Data*)context;
-                qDebug() << "User XUID:" << xuid;
                 data->xuser->setXuid(QString::fromUtf8(xuid));
             });
 
-            data->helper->api.user_export(user, data, [](void* ctx, const char* serialized) {
-                Data* data = (Data*)ctx;
-                Encryption enc;
-                if(data->helper->unlockkey.isEmpty()) {
-                    data->helper->unlockkey = data->helper->settings.value("key", "").toString();
-                    if(data->helper->unlockkey.isEmpty()) {
-                        data->helper->unlockkey = QString::fromStdString(enc.RandomKey());
-                        data->helper->settings.setValue("key", data->helper->unlockkey);
-                    }
-                }
-                int entries = data->helper->settings.beginReadArray("msaccounts");
-                int entry = entries;
-                if(data->refresh) {
-                    for(int i = 0; i < entries; ++i) {
-                        data->helper->settings.setArrayIndex(i);
-                        QString identifier = data->helper->settings.value("identifier", "").toString();
-                        if(enc.Decrypt(identifier.toStdString(), data->helper->unlockkey.toStdString()) == data->accountName) {
-                            entry = i;
-                            break;
-                        }
-                    }
-                }
-                data->helper->settings.endArray();
-                data->helper->settings.beginWriteArray("msaccounts", data->refresh ? entries : entries + 1);
-                data->helper->settings.setArrayIndex(entry);
-                data->helper->settings.setValue("encrypted", QString::fromStdString(enc.Encrypt("true", data->helper->unlockkey.toStdString())));
-                data->helper->settings.setValue("identifier", QString::fromStdString(enc.Encrypt(data->accountName, data->helper->unlockkey.toStdString())));
-                data->helper->settings.setValue("serialized", QString::fromStdString(enc.Encrypt(serialized, data->helper->unlockkey.toStdString())));
-                data->helper->settings.setValue("xuid", QString::fromStdString(enc.Encrypt(data->xuser->getXuid().toStdString(), data->helper->unlockkey.toStdString())));
-                data->helper->settings.endArray();
-
-                delete data;
-            });
+            data->helper->storeLogin();
+            delete data;
         });
     }, [](uint64_t context, const char* error) {
         QMetaObject::invokeMethod(((Data*)context)->helper, [data = (Data*)context, error]() {
@@ -320,29 +288,37 @@ void XHelper::signOut(const QString& accountName) {
     }
     if (loginCache.contains(accountName)) {
         loginCache.take(accountName)->deleteLater();
-        settings.beginWriteArray("msaccounts", loginCache.size());
-        Encryption enc;
-        if(unlockkey.isEmpty()) {
-            unlockkey = settings.value("key", "").toString();
-        }
-
-        for (int i = 0; i < loginCache.size(); ++i) {
-            settings.setArrayIndex(i);
-            settings.setValue("encrypted", QString::fromStdString(enc.Encrypt("true", unlockkey.toStdString())));
-            settings.setValue("identifier", QString::fromStdString(enc.Encrypt(loginCache.values().at(i)->getAccountName().toStdString(), unlockkey.toStdString())));
-            std::string serialized;
-            api.user_export(loginCache.values().at(i)->user, &serialized, [](void* ctx, const char* serialized) {
-                *reinterpret_cast<std::string*>(ctx) = serialized;
-            });
-            settings.setValue("serialized", QString::fromStdString(enc.Encrypt(serialized, unlockkey.toStdString())));
-            settings.setValue("xuid", QString::fromStdString(enc.Encrypt(loginCache.values().at(i)->getXuid().toStdString(), unlockkey.toStdString())));
-        }
-        settings.endArray();
+        storeLogin();
     }
     if(loginCache.empty()) {
         hasEncryptedCredentials = false;
     }
     emit accountInfoChanged();
+}
+
+void XHelper::storeLogin() {
+    settings.beginWriteArray("msaccounts", loginCache.size());
+    Encryption enc;
+    if(unlockkey.isEmpty()) {
+        unlockkey = settings.value("key", "").toString();
+        if(unlockkey.isEmpty()) {
+            unlockkey = QString::fromStdString(enc.RandomKey());
+            settings.setValue("key", unlockkey);
+        }
+    }
+
+    for (int i = 0; i < loginCache.size(); ++i) {
+        settings.setArrayIndex(i);
+        settings.setValue("encrypted", QString::fromStdString(enc.Encrypt("true", unlockkey.toStdString())));
+        settings.setValue("identifier", QString::fromStdString(enc.Encrypt(loginCache.values().at(i)->getAccountName().toStdString(), unlockkey.toStdString())));
+        std::string serialized;
+        api.user_export(loginCache.values().at(i)->user, &serialized, [](void* ctx, const char* serialized) {
+            *reinterpret_cast<std::string*>(ctx) = serialized;
+        });
+        settings.setValue("serialized", QString::fromStdString(enc.Encrypt(serialized, unlockkey.toStdString())));
+        settings.setValue("xuid", QString::fromStdString(enc.Encrypt(loginCache.values().at(i)->getXuid().toStdString(), unlockkey.toStdString())));
+    }
+    settings.endArray();
 }
 
 void XHelper::importDeviceFromXodus() {
