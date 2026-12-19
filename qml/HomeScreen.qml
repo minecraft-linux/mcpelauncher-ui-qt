@@ -841,7 +841,7 @@ BaseScreen {
 
     // Tests for raw Google Play latest (previous default, always true)
     function checkGooglePlayLatestSupport() {
-        if (googleLoginHelper.account !== null) {
+        if (googleLoginHelper.account === null) {
             return false;
         }
         if (versionManager.availableArchivalVersions.length === 0) {
