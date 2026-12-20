@@ -154,6 +154,12 @@ void XHelper::loadAccount() {
                 d->saveDeviceState();
                 d->validChanged();
             }
+            if (d->device != nullptr) {
+                // auto refresh accounts in background
+                for(auto it = d->loginCache.begin(); it != d->loginCache.end(); ++it) {
+                    d->refreshAccount(nullptr, it.key());
+                }
+            }
         });
     }, [](uint64_t context, const char* error){
         qDebug() << "Device refresh failure:" << QString::fromUtf8(error);
