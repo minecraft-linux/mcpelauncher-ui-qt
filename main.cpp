@@ -3,6 +3,7 @@
 #include <QQmlContext>
 
 #include "googleloginhelper.h"
+#include "xhelper.h"
 #include "googleplayapi.h"
 #include "versionmanager.h"
 #include "apkextractiontask.h"
@@ -60,6 +61,7 @@ int main(int argc, char *argv[])
 #endif
     curl_global_init(CURL_GLOBAL_ALL);
     Q_INIT_RESOURCE(googlesigninui);
+    Q_INIT_RESOURCE(xsigninui);
     QCoreApplication::setOrganizationName("Minecraft Linux Launcher");
     QCoreApplication::setOrganizationDomain("mrarm.io");
     QCoreApplication::setApplicationName("Minecraft Linux Launcher UI");
@@ -120,6 +122,7 @@ int main(int argc, char *argv[])
 #endif
     qmlRegisterType<GoogleAccount>("io.mrarm.mcpelauncher", 1, 0, "GoogleAccount");
     qmlRegisterType<GoogleLoginHelper>("io.mrarm.mcpelauncher", 1, 0, "GoogleLoginHelper");
+    qmlRegisterType<XHelper>("io.mrarm.mcpelauncher", 1, 0, "XHelper");
     qmlRegisterType<GooglePlayApi>("io.mrarm.mcpelauncher", 1, 0, "GooglePlayApi");
     qmlRegisterType<VersionInfo>("io.mrarm.mcpelauncher", 1, 0, "VersionInfo");
     qmlRegisterType<VersionManager>("io.mrarm.mcpelauncher", 1, 0, "VersionManager");

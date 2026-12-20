@@ -1,6 +1,7 @@
 import QtQuick
-import QtQuick.Layouts
+import QtQuick.Controls
 import QtQuick.Dialogs
+import QtQuick.Layouts
 import "Components"
 import io.mrarm.mcpelauncher 1.0
 
@@ -11,6 +12,7 @@ Item {
     property VersionManager versionManager
     property bool acquiringAccount: false
     property bool extractingApk: false
+    property XHelper xhelper
 
     signal finished
 
@@ -70,6 +72,26 @@ Item {
                     acquiringAccount = true
                     googleLoginHelper.acquireAccount(window)
                 }
+            }
+
+            PlayButton {
+                text: qsTr("Sign in with Microsoft")
+                enabled: xhelper.valid
+                Layout.fillWidth: true
+                Layout.topMargin: 10
+                onClicked: function () {
+                    acquiringAccount = true
+                    xhelper.acquireAccount(window)
+                }
+
+                // HoverHandler still works when parent.enabled is false
+                HoverHandler {
+                    id: hoverHandler
+                }
+
+                ToolTip.visible: hoverHandler.hovered && !enabled
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("MSStore GDK support is not installed or cannot be loaded")
             }
 
             RowLayout {
@@ -177,6 +199,15 @@ Item {
 
     Connections {
         target: googleLoginHelper
+        function onAccountAcquireFinished(acc) {
+            acquiringAccount = false
+            if (acc)
+                root.finished()
+        }
+    }
+
+    Connections {
+        target: xhelper
         function onAccountAcquireFinished(acc) {
             acquiringAccount = false
             if (acc)

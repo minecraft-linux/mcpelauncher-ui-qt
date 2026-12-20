@@ -9,6 +9,7 @@ ColumnLayout {
     id: layout
     spacing: 0
     property var launcher: null
+    property XHelper xhelper
 
     BaseHeader {
         title: qsTr("Game Log")
@@ -168,6 +169,16 @@ ColumnLayout {
             target: launcher
             function onLogAppended() {
                 if (view.ScrollBar.vertical.position + view.ScrollBar.vertical.size >= 1) {
+                    console.log("bottom")
+                    moveToBottom.running = true
+                }
+            }
+        }
+
+        Connections {
+            target: xhelper
+            onLogAppended: {
+                if(view.ScrollBar.vertical.position + view.ScrollBar.vertical.size >= 1) {
                     console.log("bottom")
                     moveToBottom.running = true
                 }
