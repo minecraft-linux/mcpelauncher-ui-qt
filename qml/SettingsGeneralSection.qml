@@ -157,6 +157,7 @@ ColumnLayout {
             onClicked: {
                 settingsGeneralColumn.xhelper.importDeviceFromXodus()
             }
+            visible: !DISABLE_DEV_MODE
         }
 
         MButton {
@@ -169,6 +170,15 @@ ColumnLayout {
             onClicked: {
                 xhelper.acquireAccount(window)
             }
+
+            // HoverHandler still works when parent.enabled is false
+            HoverHandler {
+                id: hoverHandler
+            }
+
+            ToolTip.visible: hoverHandler.hovered && !enabled
+            ToolTip.delay: 500
+            ToolTip.text: qsTr("MSStore GDK support is not installed or cannot be loaded")
         }
     }
 

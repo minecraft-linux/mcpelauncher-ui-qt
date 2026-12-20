@@ -1,6 +1,7 @@
 import QtQuick
-import QtQuick.Layouts
+import QtQuick.Controls
 import QtQuick.Dialogs
+import QtQuick.Layouts
 import "Components"
 import io.mrarm.mcpelauncher 1.0
 
@@ -82,6 +83,15 @@ Item {
                     acquiringAccount = true
                     xhelper.acquireAccount(window)
                 }
+
+                // HoverHandler still works when parent.enabled is false
+                HoverHandler {
+                    id: hoverHandler
+                }
+
+                ToolTip.visible: hoverHandler.hovered && !enabled
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("MSStore GDK support is not installed or cannot be loaded")
             }
 
             RowLayout {
