@@ -261,10 +261,12 @@ void XHelper::refreshAccount(QWindow *parent, const QString& accountName) {
             data->helper->accountAcquireFinished(accountName);
             data->helper->accountInfoChanged();
 
-            data->helper->api.user_xuid(user, data, +[](void* context, const char* xuid) {
-                Data* data = (Data*)context;
-                data->xuser->setXuid(QString::fromUtf8(xuid));
-            });
+            if(data->helper->api.user_xuid) {
+                data->helper->api.user_xuid(user, data, +[](void* context, const char* xuid) {
+                    Data* data = (Data*)context;
+                    data->xuser->setXuid(QString::fromUtf8(xuid));
+                });
+            }
 
             data->helper->storeLogin();
             delete data;
