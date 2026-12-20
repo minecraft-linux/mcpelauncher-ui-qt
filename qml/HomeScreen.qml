@@ -31,6 +31,7 @@ BaseScreen {
     property bool activeVersionSupported: checkSupport()
     property var backend: profileManager.activeProfile && profileManager.activeProfile.backend || ""
     property var isXodus: backend.startsWith("gdk/")
+    property bool xodusRunning: false;
 
     headerContent: TabBar {
         background: null
@@ -41,6 +42,16 @@ BaseScreen {
 
     ModManager {
         id: modManager
+    }
+
+    Connections {
+        target: playScreen.xhelper
+        function onStarted() {
+            xodusRunning = true
+        }
+        function onFinished() {
+            xodusRunning = false
+        }
     }
 
     Image {
@@ -102,7 +113,7 @@ BaseScreen {
                     property var statusMsg: {
                         if (playScreen.statusChecking)
                             return {}
-                        if (gameLauncher.running)
+                        if (gameLauncher.running || xodusRunning)
                             return {
                                 "title": qsTr("Game is running"),
                                 "description": qsTr("Exit game to edit or change profile."),
@@ -487,7 +498,7 @@ BaseScreen {
                         profileManager.activeProfile = currentProfile
                     }
                 }
-                enabled: !(progressbarVisible || gameLauncher.running || googleLoginHelper.account === null && Object.keys(window.xhelper.loginCache).length === 0)
+                enabled: !(progressbarVisible || gameLauncher.running || xodusRunning || googleLoginHelper.account === null && Object.keys(window.xhelper.loginCache).length === 0)
             }
 
             MButton {
@@ -564,7 +575,7 @@ BaseScreen {
                     return ""
                 return playScreen.activeVersionName ? ("Minecraft " + playScreen.activeVersionName) : qsTr("Unknown")
             }
-            enabled: isXodus ? !progressbarVisible : !(gameLauncher.running || playScreen.statusChecking || progressbarVisible || updateChecker.active || !playScreen.activeVersionSupported || !playScreen.activeVersionName || playStatusNotify.visible)
+            enabled: isXodus ? !(progressbarVisible || xodusRunning) : !(gameLauncher.running || playScreen.statusChecking || progressbarVisible || updateChecker.active || !playScreen.activeVersionSupported || !playScreen.activeVersionName || playStatusNotify.visible)
             onClicked: {
                 if(isXodus) {
                     const profile = profileManager.activeProfile

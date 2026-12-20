@@ -60,6 +60,7 @@ LibXApi::LibXApi() {
     download_all = (decltype(download_all))dlsym(handle, "download_all");
     get_progress_all = (decltype(get_progress_all))dlsym(handle, "get_progress_all");
     run_game = (decltype(run_game))dlsym(handle, "run_game");
+    run_game_async = (decltype(run_game_async))dlsym(handle, "run_game_async");
     get_game_versions = (decltype(get_game_versions))dlsym(handle, "get_game_versions");
     device_refresh = (decltype(device_refresh))dlsym(handle, "device_refresh");
 }
@@ -466,19 +467,24 @@ void XHelper::runPackage(const QString &packageId, const QString &version, const
     auto suser = this->loginCache.first();
     auto xuser = this->loginCache.value(user, suser);
 
+    this->started();
+
     std::thread([runtime = runtime, device = device, user = suser->user, xuser, baseDir, profileData, d = this](){
-        const char* wine = d->wine.empty() ? std::getenv("X_API_WINE") : d->wine.c_str();
+        const char* wine = std::getenv("X_API_WINE");
+        if(!wine) {
+            wine = d->wine.empty() ? nullptr : d->wine.c_str();
+        }
         if (!wine) {
             wine = "wine";
         }
         auto prefixDir = QDir(QUrl(profileData).toLocalFile()).filePath("pfx");
-        putenv(strdup(("WINEPREFIX=" + prefixDir).toStdString().c_str()));
         auto drive_c = QDir(QDir(prefixDir).filePath(d->prefix_subdir.data())).filePath("drive_c");
 
         auto configFileName = QDir(drive_c).filePath("mcpelauncher.config");
 
         QFile config(configFileName);
         if (!config.open(QIODevice::ReadOnly)) {
+            emit d->logAppended("Failed to open config, generating...");
             QProcess process;
             process.setProgram(wine);
             process.setProcessChannelMode(QProcess::ForwardedChannels);
@@ -500,12 +506,33 @@ void XHelper::runPackage(const QString &packageId, const QString &version, const
         auto users = QDir(appdata).filePath("Minecraft Bedrock/Users");
         QDir(users).mkpath(".");
         QFile::link(QUrl(profileData).toLocalFile(), QDir(users).filePath("Shared"));
-        auto xuid = xuser->getXuid();
-        if(!xuid.isEmpty()) {
-            QFile::link(QUrl(profileData).toLocalFile(), QDir(users).filePath(xuid));
-        }
 
-        d->api.run_game(runtime, device, user, xuser->user, baseDir.toStdString().c_str(), wine);
+        if(d->api.run_game_async) {
+            QVariantMap envMap;
+            envMap["WINEPREFIX"] = prefixDir;
+            QJsonDocument envDoc = QJsonDocument::fromVariant(envMap);
+            emit d->logAppended("Running game asynchronously...");
+            d->api.run_game_async(runtime, device, user, xuser->user, baseDir.toStdString().c_str(), wine, envDoc.toJson().constData(), d, [](void* user, const char* log, uint64_t len){
+                auto d = (XHelper*)user;
+                emit d->logAppended(QString::fromUtf8(log, len));
+            }, [](void* user){
+                auto d = (XHelper*)user;
+                emit d->logAppended("Closed Normally");
+                emit d->finished();
+            }, [](void* user, const char* error){
+                auto d = (XHelper*)user;
+                emit d->logAppended("Error occurred: " + QString::fromUtf8(error));
+                emit d->error(QString::fromUtf8(error));
+                emit d->finished();
+            });
+        } else {
+            // Initial prototype for synchronous game run
+            emit d->logAppended("Upgrade x-api to support game log");
+            putenv(strdup(("WINEPREFIX=" + prefixDir).toStdString().c_str()));
+            d->api.run_game(runtime, device, user, xuser->user, baseDir.toStdString().c_str(), wine);
+            emit d->logAppended("Wine finished");
+            emit d->finished();
+        }
     }).detach();
 }
 

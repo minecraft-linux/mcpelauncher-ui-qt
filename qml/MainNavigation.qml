@@ -118,11 +118,23 @@ RowLayout {
                            })
         }
     }
+    Connections {
+        target: mainNavigation.xhelper
+        function onStarted() {
+            gameLog.clear()
+        }
+        function onLogAppended(text) {
+            gameLog.append({
+                               "display": text.trim()
+                           })
+        }
+    }
 
     Component {
         id: gameLogPage
         GameLogScreen {
             launcher: gameLauncher
+            xhelper: mainNavigation.xhelper
         }
     }
 

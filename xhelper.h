@@ -157,6 +157,20 @@ struct LibXApi {
 
     int (*run_game)(const void* runtime, const void* device, const void* user, const void* xuser, const char* source, const char* wine);
 
+    void (*run_game_async)(
+        const void* runtime,
+        const void* device,
+        const void* suser,
+        const void* xuser,
+        const char* source,
+        const char* wine,
+        const char* env_json,
+        void* user,
+        void (*write_log)(void*, const char* log, uint64_t len),
+        void (*success)(void*),
+        void (*failure)(void*, const char* error)
+    );
+
     void (*get_game_versions)(const void* runtime, const void* device, const char* content_id, const char* version, uint64_t context,
         void (*success)(uint64_t, const char*),
         void (*failure)(uint64_t, const char*)
@@ -195,6 +209,7 @@ private:
     std::string wine;
     std::vector<std::string> required_libs;
     std::string prefix_subdir;
+    std::unordered_map<std::string, std::string> environment;
 
     void loadDeviceState();
     void saveDeviceState();
@@ -264,4 +279,9 @@ signals:
 
     void loginError(QString error);
     void validChanged();
+
+    void started();
+    void logAppended(QString const& text);
+    void finished();
+    void error(QString const& text);
 };
